@@ -31,7 +31,7 @@ jobs:
 
       - name: Integrate KernelSU Legacy
         run: |
-          curl -LSs "https://raw.githubusercontent.com/rsuntk/KernelSU/main/kernel/setup.sh" | bash -s v3.0.0-30-legacy
+          curl -fLSs "https://raw.githubusercontent.com/rsuntk/KernelSU/master/kernel/setup.sh" | bash -s master
 
           cat >> arch/arm64/configs/rosemary_defconfig <<'EOF'
           CONFIG_KSU=y
