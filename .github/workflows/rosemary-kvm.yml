@@ -44,6 +44,12 @@ jobs:
         run: |
           make -j2 O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- Image.gz dtbs
 
+      - name: List generated kernel images
+        run: |
+          echo "=== Kernel images ==="
+          find out/arch/arm64/boot -maxdepth 2 -type f \
+             \( -name 'Image*' -o -name '*.dtb' -o -name '*.dtbo' \)
+          
       - name: Collect non-flashable build artifacts
         run: |
           mkdir -p artifacts
