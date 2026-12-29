@@ -1,0 +1,63 @@
+name: Rosemary KVM experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kvm-ci-experiment
+    paths:
+      - 'arch/arm64/configs/rosemary_defconfig'
+      - 'arch/arm64/kvm/**'
+      - '.github/workflows/rosemary-kvm.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout kernel
+        uses: actions/checkout@v4
+        with:
+          ref: kvm-ci-experiment
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex libelf-dev libncurses-dev libssl-dev clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu
+
+      - name: Configure experimental KVM kernel
+        run: |
+          make O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- rosemary_defconfig
+          scripts/config --file out/.config --enable VIRTUALIZATION --enable KVM
+          make O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
+          echo '--- Effective KVM/GenieZone configuration ---'
+          grep -E '^(CONFIG_(VIRTUALIZATION|KVM|KVM_ARM_HOST|MTK_ENABLE_GENIEZONE|MTK_GZ_MAIN)=|# CONFIG_(VIRTUALIZATION|KVM|KVM_ARM_HOST|MTK_ENABLE_GENIEZONE|MTK_GZ_MAIN) is not set)' out/.config || true
+          grep -q '^CONFIG_VIRTUALIZATION=y$' out/.config
+          grep -q '^CONFIG_KVM=y$' out/.config
+          grep -q '^CONFIG_KVM_ARM_HOST=y$' out/.config
+
+      - name: Build kernel image and device trees
+        run: |
+          make -j2 O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- Image.gz dtbs
+
+      - name: Collect non-flashable build artifacts
+        run: |
+          mkdir -p artifacts
+          cp out/.config artifacts/kvm-experiment.config
+          cp out/arch/arm64/boot/Image.gz artifacts/
+          if [ -d out/arch/arm64/boot/dts/mediatek ]; then
+            tar -czf artifacts/mediatek-dtbs.tar.gz -C out/arch/arm64/boot/dts mediatek
+          fi
+          printf '%s\n' "This is a raw kernel build output, not a flashable boot.img." > artifacts/README.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rosemary-kvm-experiment
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
