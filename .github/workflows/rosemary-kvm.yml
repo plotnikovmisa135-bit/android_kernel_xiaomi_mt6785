@@ -29,12 +29,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential flex libelf-dev libncurses-dev libssl-dev clang-14 lld-14 llvm-14 gcc-aarch64-linux-gnu
 
+      - name: Integrate KernelSU Legacy
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/rsuntk/KernelSU/main/kernel/setup.sh" | bash -s v3.0.0-30-legacy
+
+          cat >> arch/arm64/configs/rosemary_defconfig <<'EOF'
+          CONFIG_KSU=y
+          CONFIG_KPROBES=y
+          CONFIG_HAVE_KPROBES=y
+          CONFIG_KPROBE_EVENTS=y
+          EOF
+          
+
       - name: Configure experimental KVM kernel
         run: |
           make O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- rosemary_defconfig
+
+          scripts/config --file out/.config --enable KSU
+          scripts/config --file out/.config --enable KPROBES
+          scripts/config --file out/.config --enable HAVE_KPROBES
+          scripts/config --file out/.config --enable KPROBE_EVENTS
           scripts/config --file out/.config --enable VIRTUALIZATION --enable KVM
+
           make O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
-          echo '--- Effective KVM/GenieZone configuration ---'
+
+          echo "--- KernelSU configuration ---"
+          grep -E '^(CONFIG_(KSU|KPROBES|HAVE_KPROBES|KPROBE_EVENTS)=|# CONFIG_(KSU|KPROBES|HAVE_KPROBES|KPROBE_EVENTS) is not set)' out/.config
+          grep -q '^CONFIG_KSU=y$' out/.config
+
+          echo "--- Effective KVM/GenieZone configuration ---"
           grep -E '^(CONFIG_(VIRTUALIZATION|KVM|KVM_ARM_HOST|MTK_ENABLE_GENIEZONE|MTK_GZ_MAIN)=|# CONFIG_(VIRTUALIZATION|KVM|KVM_ARM_HOST|MTK_ENABLE_GENIEZONE|MTK_GZ_MAIN) is not set)' out/.config || true
           grep -q '^CONFIG_VIRTUALIZATION=y$' out/.config
           grep -q '^CONFIG_KVM=y$' out/.config
